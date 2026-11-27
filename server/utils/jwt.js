@@ -53,7 +53,6 @@ export const generateTokens = (user) => {
     JWT_REFRESH_SECRET,
     {
       expiresIn: JWT_REFRESH_EXPIRES_IN,
-      expiresIn: JWT_REFRESH_EXPIRES_IN,
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
       algorithm: "HS256",
