@@ -120,56 +120,168 @@
 
 
 
-import express from 'express'
-import { body } from 'express-validator'
-import { auth } from '../middleware/auth.js'
-import { validateRequest } from '../middleware/validateRequest.js'
+import express from "express";
+import { body, param } from "express-validator";
+
+import { auth } from "../middleware/auth.js";
+import { validateRequest } from "../middleware/validateRequest.js";
+
 import {
   getProjects,
+  getPublicProjects,
   createProject,
   updateProject,
-  deleteProject
-} from '../controller/project.controller.js'
+  deleteProject,
+} from "../controller/project.controller.js";
 
-const router = express.Router()
+const router = express.Router();
 
-/* =========================
-  PROJECT ROUTES
-========================= */
+// Reusable validators
+const projectValidators = [
+  body("description")
+    .optional()
+    .isString()
+    .withMessage("Description must be a string")
+    .isLength({ max: 2000 })
+    .withMessage("Description cannot exceed 2000 characters"),
 
-// GET all projects
-router.get('/', auth, getProjects)
+  body("techStack")
+    .optional()
+    .isArray({ max: 20 })
+    .withMessage("Maximum 20 technologies are allowed"),
 
-// CREATE project
+  body("techStack.*")
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 40 })
+    .withMessage("Each technology must be between 1 and 40 characters"),
+
+  body("githubLink")
+    .optional()
+    .isString()
+    .trim()
+    .custom((value) => {
+      if (!value) return true;
+
+      try {
+        const url = new URL(value);
+        return (
+          ["http:", "https:"].includes(url.protocol) &&
+          url.hostname === "github.com"
+        );
+      } catch {
+        return false;
+      }
+    })
+    .withMessage("Enter a valid GitHub URL"),
+
+  body("liveLink")
+    .optional()
+    .isString()
+    .trim()
+    .isURL({ protocols: ["http", "https"], require_protocol: true })
+    .withMessage("Enter a valid live project URL"),
+
+  body("imageUrl")
+    .optional()
+    .isString()
+    .isLength({ max: 1000 })
+    .withMessage("Image URL is too long"),
+
+  body("category")
+    .optional()
+    .isIn(["web", "mobile", "design", "backend", "fullstack", "other"])
+    .withMessage("Invalid project category"),
+
+  body("status")
+    .optional()
+    .isIn(["draft", "published", "featured"])
+    .withMessage("Invalid project status"),
+
+  body("startDate")
+    .optional()
+    .isDate({ format: "YYYY-MM-DD", strictMode: true })
+    .withMessage("Invalid start date"),
+
+  body("endDate")
+    .optional()
+    .isDate({ format: "YYYY-MM-DD", strictMode: true })
+    .withMessage("Invalid end date"),
+];
+
+const titleValidator = body("title")
+  .exists()
+  .withMessage("Project title is required")
+  .bail()
+  .isString()
+  .withMessage("Title must be a string")
+  .trim()
+  .isLength({ min: 2, max: 100 })
+  .withMessage("Title must be between 2 and 100 characters");
+
+const updateTitleValidator = body("title")
+  .optional()
+  .isString()
+  .withMessage("Title must be a string")
+  .trim()
+  .isLength({ min: 2, max: 100 })
+  .withMessage("Title must be between 2 and 100 characters");
+
+const projectIdValidator = param("id")
+  .isMongoId()
+  .withMessage("Invalid project ID");
+
+
+// PUBLIC PORTFOLIO PROJECTS
+router.get(
+  "/public/:username",
+  getPublicProjects
+);
+
+
+// DASHBOARD PROJECTS
+router.get(
+  "/",
+  auth,
+  getProjects
+);
+
+
+// CREATE PROJECT
 router.post(
-  '/',
+  "/",
   auth,
   [
-    body('title')
-      .trim()
-      .notEmpty()
-      .withMessage('Project title is required')
+    titleValidator,
+    ...projectValidators,
   ],
   validateRequest,
   createProject
-)
+);
 
-// UPDATE project
+
+// UPDATE PROJECT
 router.put(
-  '/:id',
+  "/:id",
   auth,
   [
-    body('title')
-      .optional()
-      .trim()
-      .notEmpty()
-      .withMessage('Project title cannot be empty')
+    projectIdValidator,
+    updateTitleValidator,
+    ...projectValidators,
   ],
   validateRequest,
   updateProject
-)
+);
 
-// DELETE project
-router.delete('/:id', auth, deleteProject)
 
-export default router
+// DELETE PROJECT
+router.delete(
+  "/:id",
+  auth,
+  projectIdValidator,
+  validateRequest,
+  deleteProject
+);
+
+export default router;
