@@ -249,11 +249,12 @@ export const refreshTokenAndRotation = async (req, res) => {
       });
     }
 
-    // 1. Verify refresh JWT
+    // 1. Verify refresh JWT , signature, expiry and tokenType
     const decoded = verifyRefreshToken(refreshToken);
 
-    // 2. Find user
-    const user = await User.findById(decoded.userId);
+    // 2. Find user and explicitly select refreshTokenHash
+    const user = await User.findById(decoded.userId)
+      .select("+refreshTokenHash");
 
     if (!user) {
       return res.status(401).json({
@@ -276,7 +277,7 @@ export const refreshTokenAndRotation = async (req, res) => {
       .digest("hex");
 
     // 4. Verify old token hash
-    if (user.refreshTokenHash !== oldHash) {
+    if (user.refreshTokenHash || user.refreshTokenHash !== oldHash) {
       return res.status(401).json({
         success: false,
         message: "Invalid or already used refresh token",
