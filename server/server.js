@@ -131,8 +131,9 @@ dbConnect().then(() => {
   app.listen(PORT, () => {
     console.log(`server running on port ${PORT}`)
   })
-}).catch(() => {
-  console.log("mongoDB connection failed ", error)
+}).catch((error) => {
+  console.error('MongoDB connection failed:', error)
+  process.exit(1)
 })
 // app.listen(PORT, () => {
 //   console.log(`Server running on port ${PORT}`)
