@@ -2,9 +2,13 @@ import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
   {
-    fullName: { type: String, },
-    username: { type: String, required: true, unique: true, trim: true, index: true },
-    email: { type: String, required: true, unique: true },
+    fullName: {
+      type: String,
+      trim: true,
+      maxlength: 100
+    },
+    username: { type: String, required: true, unique: true, trim: true, lowercase: true, index: true },
+    email: { type: String, required: true, unique: true, lowercase: true },
     password: {
       type: String,
       select: false,
@@ -13,7 +17,8 @@ const userSchema = new mongoose.Schema(
     // store hash refresh token inside the database
     refreshTokenHash: {
       type: String,
-      default: null
+      default: null,
+      select: false,
     },
     // Cloudinary public id 
     profileImgPublicId: String,
@@ -99,11 +104,33 @@ const userSchema = new mongoose.Schema(
     // Profile Fields
     profileImgUrl: { type: String, default: "" },
     resumeUrl: { type: String, default: "" },
-    title: String,
-    phoneNumber: String,
-    location: String,
-    intro: String, // Short intro about the user
-    tagLine: String,
+    title: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+    },
+    phoneNumber: {
+      type: String,
+      trim: true,
+      maxlength: 20,
+    },
+    location: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+    },
+
+    // Short intro about the user
+    intro: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    tagLine: {
+      type: String,
+      trim: true,
+      maxlength: 150,
+    },
     socialLinks: {
       github: String,
       linkedin: String,
@@ -116,40 +143,54 @@ const userSchema = new mongoose.Schema(
     },
 
     // new skills schema
-    skills: [
-      {
-        name: {
-          type: String,
-          required: true,
-          trim: true
-        },
-        icon: {
-          type: String,
-          default: ""
-        },
-        category: {
-          type: String,
-          default: "Other"
-        },
+    skills: {
+      type: [
+        {
+          name: {
+            type: String,
+            required: true,
+            trim: true,
+            maxlength: 50,
+          },
 
-        level: {
-          type: String,
-          enum: ['beginner', 'intermediate', 'advanced', 'expert'],
-          default: 'intermediate'
-        },
-        yearsOfExperience: {
-          type: Number,
-          default: 0,
-          min: 0,
-          max: 50,
+          icon: {
+            type: String,
+            default: "",
+            trim: true,
+          },
 
+          category: {
+            type: String,
+            default: "Other",
+            trim: true,
+            maxlength: 30,
+          },
+
+          level: {
+            type: String,
+            enum: ["beginner", "intermediate", "advanced", "expert"],
+            default: "intermediate",
+          },
+
+          yearsOfExperience: {
+            type: Number,
+            default: 0,
+            min: 0,
+            max: 50,
+          },
+
+          isPrimary: {
+            type: Boolean,
+            default: false,
+          },
         },
-        isPrimary: {
-          type: Boolean,
-          default: false
-        }
-      }
-    ],
+      ],
+      default: [],
+      validate: {
+        validator: (skills) => skills.length <= 50,
+        message: "Maximum 50 skills are allowed",
+      },
+    },
 
     aboutSections: [{
       id: String,
@@ -298,14 +339,19 @@ const userSchema = new mongoose.Schema(
 
 // Username generator
 userSchema.pre("validate", async function (next) {
-  if (!this.username || this.username.trim() === "") {
-    const base = this.fullName.replace(/\s+/g, "").toLowerCase();
+  if (!this.username || this.username.trim()) {
+    const base = (this.fullName || "user")
+      .trim()
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toLowerCase() || "user";
+
     let candidate;
     let exists = true;
 
     while (exists) {
       const randomNum = Math.floor(100 + Math.random() * 900);
       candidate = `${base}${randomNum}`;
+
       exists = await mongoose.models.User.exists({ username: candidate });
     }
 
@@ -315,50 +361,58 @@ userSchema.pre("validate", async function (next) {
 });
 
 //virtual skills percentage calculate
+// Virtual skills percentage
 const levelWeight = {
   beginner: 25,
   intermediate: 50,
   advanced: 75,
-  expert: 95
-}
-userSchema.virtual('skillsWithPercentage').get(function () {
-  if (!this.skills) return []
+  expert: 95,
+};
 
-  return this.skills.map(skill => {
-    const base = levelWeight[skill.level] || 0
-    const bonus = (skill.yearsOfExperience || 0) * 2
-    const percentage = Math.min(base + bonus, 100)
+userSchema.virtual("skillsWithPercentage").get(function () {
+  if (!this.skills) return [];
+
+  return this.skills.map((skill) => {
+    const base = levelWeight[skill.level] || 0;
+    const bonus = (skill.yearsOfExperience || 0) * 2;
+
     return {
       ...skill.toObject(),
-      percentage
-    }
-  })
-})
+      percentage: Math.min(base + bonus, 100),
+    };
+  });
+});
 
+// Sanitize sensitive fields
 const sanitize = (_, ret) => {
-  delete ret.password
-  delete ret.__v
-  delete ret.passwordResetToken
-  delete ret.passwordResetExpires
+  delete ret.password;
+  delete ret.refreshTokenHash;
+  delete ret.passwordResetToken;
+  delete ret.passwordResetExpires;
+  delete ret.passwordChangedAt;
+  delete ret.__v;
+
+  delete ret.profileImgPublicId;
+  delete ret.resumePublicId;
 
   if (ret.socialAuth) {
-    delete ret.socialAuth.github?.accessToken
-    delete ret.socialAuth.google?.accessToken
-    delete ret.socialAuth.linkedin?.accessToken
+    delete ret.socialAuth.github?.accessToken;
+    delete ret.socialAuth.google?.accessToken;
+    delete ret.socialAuth.linkedin?.accessToken;
   }
 
-  return ret
-}
+  return ret;
+};
 
-userSchema.set('toJSON', {
+userSchema.set("toJSON", {
   virtuals: true,
-  transform: sanitize
-})
-userSchema.set('toObject', {
-  virtuals: true,
-  transform: sanitize
-})
+  transform: sanitize,
+});
 
+userSchema.set("toObject", {
+  virtuals: true,
+  transform: sanitize,
+});
 
 export default mongoose.model("User", userSchema);
 
